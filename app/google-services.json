@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "16843114327",
+    "project_id": "civic-5f403",
+    "storage_bucket": "civic-5f403.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:16843114327:android:b166c95ccf591c9bbe6012",
+        "android_client_info": {
+          "package_name": "com.example.civicsecure"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyByxodOP3vNQKtrO-lzDB8JugGZ5TwbPME"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
