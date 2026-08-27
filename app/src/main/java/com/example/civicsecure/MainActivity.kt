@@ -1,5 +1,6 @@
 package com.example.civicsecure
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -90,6 +91,16 @@ class MainActivity : AppCompatActivity() {
                 if (task.isSuccessful) {
 
                     mostrarMensaje("Inicio de sesión exitoso")
+
+                    // Abrir el panel principal de CivicSecure
+                    val intent = Intent(
+                        this,
+                        MainMenuActivity::class.java
+                    )
+
+                    startActivity(intent)
+
+                    finish()
 
                 } else {
 
