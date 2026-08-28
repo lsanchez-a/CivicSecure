@@ -7,6 +7,7 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
+import android.util.Log
 
 class MainActivity : AppCompatActivity() {
 
@@ -19,23 +20,41 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         setContentView(R.layout.activity_main)
 
-        // Inicializar Firebase Authentication
+        // ==========================================
+        // FIREBASE AUTHENTICATION
+        // ==========================================
+
         auth = FirebaseAuth.getInstance()
 
-        // Referencias a los elementos de la interfaz
+        Log.d(
+            "CivicSecure",
+            "MainActivity Auth instance = ${auth}"
+        )
+
+        // ==========================================
+        // REFERENCIAS DE LA INTERFAZ
+        // ==========================================
+
         etCorreo = findViewById(R.id.etCorreo)
         etPassword = findViewById(R.id.etPassword)
         btnIniciarSesion = findViewById(R.id.btnIniciarSesion)
         btnCrearCuenta = findViewById(R.id.btnCrearCuenta)
 
-        // Crear cuenta
+        // ==========================================
+        // CREAR CUENTA
+        // ==========================================
+
         btnCrearCuenta.setOnClickListener {
             crearCuenta()
         }
 
-        // Iniciar sesión
+        // ==========================================
+        // INICIAR SESIÓN
+        // ==========================================
+
         btnIniciarSesion.setOnClickListener {
             iniciarSesion()
         }
@@ -56,22 +75,79 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        auth.createUserWithEmailAndPassword(correo, contrasena)
-            .addOnCompleteListener(this) { task ->
+        Log.d("CivicSecure", "=================================")
+        Log.d("CivicSecure", "CREANDO USUARIO")
+        Log.d("CivicSecure", "Correo = $correo")
+        Log.d("CivicSecure", "Auth = $auth")
+        Log.d("CivicSecure", "=================================")
 
-                if (task.isSuccessful) {
+        auth.createUserWithEmailAndPassword(
+            correo,
+            contrasena
+        )
+            .addOnSuccessListener { result ->
 
-                    mostrarMensaje("Cuenta creada correctamente")
+                Log.d(
+                    "CivicSecure",
+                    "================================="
+                )
 
-                    etCorreo.text.clear()
-                    etPassword.text.clear()
+                Log.d(
+                    "CivicSecure",
+                    "USUARIO CREADO CORRECTAMENTE"
+                )
 
-                } else {
+                Log.d(
+                    "CivicSecure",
+                    "UID = ${result.user?.uid}"
+                )
 
-                    mostrarMensaje(
-                        "No se pudo crear la cuenta: ${task.exception?.message}"
-                    )
-                }
+                Log.d(
+                    "CivicSecure",
+                    "EMAIL = ${result.user?.email}"
+                )
+
+                Log.d(
+                    "CivicSecure",
+                    "================================="
+                )
+
+                mostrarMensaje("Cuenta creada correctamente")
+
+                etCorreo.text.clear()
+                etPassword.text.clear()
+            }
+            .addOnFailureListener { exception ->
+
+                Log.e(
+                    "CivicSecure",
+                    "================================="
+                )
+
+                Log.e(
+                    "CivicSecure",
+                    "ERROR CREANDO USUARIO",
+                    exception
+                )
+
+                Log.e(
+                    "CivicSecure",
+                    "TIPO = ${exception.javaClass.name}"
+                )
+
+                Log.e(
+                    "CivicSecure",
+                    "MENSAJE = ${exception.message}"
+                )
+
+                Log.e(
+                    "CivicSecure",
+                    "================================="
+                )
+
+                mostrarMensaje(
+                    "Error: ${exception.message}"
+                )
             }
     }
 
@@ -80,38 +156,77 @@ class MainActivity : AppCompatActivity() {
         val correo = etCorreo.text.toString().trim()
         val contrasena = etPassword.text.toString().trim()
 
+        // Validar campos
         if (correo.isEmpty() || contrasena.isEmpty()) {
-            mostrarMensaje("Completa todos los campos")
+
+            mostrarMensaje(
+                "Completa todos los campos"
+            )
+
             return
         }
 
-        auth.signInWithEmailAndPassword(correo, contrasena)
-            .addOnCompleteListener(this) { task ->
+        // Iniciar sesión en Firebase Authentication Emulator
+        auth.signInWithEmailAndPassword(
+            correo,
+            contrasena
+        ).addOnCompleteListener(this) { task ->
 
-                if (task.isSuccessful) {
+            if (task.isSuccessful) {
 
-                    mostrarMensaje("Inicio de sesión exitoso")
+                mostrarMensaje(
+                    "Inicio de sesión exitoso"
+                )
 
-                    // Abrir el panel principal de CivicSecure
-                    val intent = Intent(
-                        this,
-                        MainMenuActivity::class.java
+                val intent = Intent(
+                    this,
+                    MainMenuActivity::class.java
+                )
+
+                startActivity(intent)
+
+                finish()
+
+            } else {
+
+                val exception = task.exception
+
+                Log.e(
+                    "CivicSecure",
+                    "ERROR LOGIN",
+                    exception
+                )
+
+                Log.e(
+                    "CivicSecure",
+                    "Tipo de excepción: ${exception?.javaClass?.name}"
+                )
+
+                Log.e(
+                    "CivicSecure",
+                    "Mensaje: ${exception?.message}"
+                )
+
+                if (exception is com.google.firebase.FirebaseNetworkException) {
+
+                    mostrarMensaje(
+                        "Error de conexión con Firebase"
                     )
-
-                    startActivity(intent)
-
-                    finish()
 
                 } else {
 
                     mostrarMensaje(
-                        "Correo o contraseña incorrectos"
+                        "Error: ${exception?.message}"
                     )
                 }
             }
+
+        }
     }
 
-    private fun mostrarMensaje(mensaje: String) {
+    private fun mostrarMensaje(
+        mensaje: String
+    ) {
 
         Toast.makeText(
             this,

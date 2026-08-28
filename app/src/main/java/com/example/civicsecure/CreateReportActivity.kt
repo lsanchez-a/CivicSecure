@@ -13,8 +13,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import com.google.android.gms.location.LocationServices
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
-import java.util.Date
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 class CreateReportActivity : AppCompatActivity() {
 
@@ -30,13 +34,30 @@ class CreateReportActivity : AppCompatActivity() {
         LocationServices.getFusedLocationProviderClient(this)
     }
 
-    private val db by lazy {
-        FirebaseFirestore.getInstance()
-    }
-
     private val auth by lazy {
         FirebaseAuth.getInstance()
     }
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    // ==========================================
+    // CONEXIÓN CON FIREBASE FUNCTIONS
+    // ==========================================
+    //
+    // Se utiliza 127.0.0.1 porque estamos usando:
+    //
+    // adb reverse tcp:5001 tcp:5001
+    //
+    // Esto permite que el Android Emulator acceda
+    // al puerto 5001 de la computadora.
+    //
+    private val apiUrl =
+        "https://us-central1-civic-5f403.cloudfunctions.net/reports"
 
     private var latitud: Double? = null
     private var longitud: Double? = null
@@ -63,6 +84,10 @@ class CreateReportActivity : AppCompatActivity() {
         }
     }
 
+    // ==========================================
+    // CONFIGURAR CATEGORÍAS
+    // ==========================================
+
     private fun configurarCategorias() {
 
         val categorias = arrayOf(
@@ -87,6 +112,10 @@ class CreateReportActivity : AppCompatActivity() {
 
         spCategoria.adapter = adapter
     }
+
+    // ==========================================
+    // OBTENER UBICACIÓN
+    // ==========================================
 
     private fun obtenerUbicacion() {
 
@@ -147,11 +176,19 @@ class CreateReportActivity : AppCompatActivity() {
             }
     }
 
+    // ==========================================
+    // ENVIAR REPORTE
+    // ==========================================
+
     private fun enviarReporte() {
 
         val categoria = spCategoria.selectedItem.toString()
         val descripcion = etDescripcion.text.toString().trim()
         val usuario = auth.currentUser
+
+        // ==========================================
+        // VALIDAR CATEGORÍA
+        // ==========================================
 
         if (categoria == "Selecciona una categoría") {
 
@@ -164,6 +201,10 @@ class CreateReportActivity : AppCompatActivity() {
             return
         }
 
+        // ==========================================
+        // VALIDAR DESCRIPCIÓN
+        // ==========================================
+
         if (descripcion.isEmpty()) {
 
             Toast.makeText(
@@ -174,6 +215,10 @@ class CreateReportActivity : AppCompatActivity() {
 
             return
         }
+
+        // ==========================================
+        // VALIDAR UBICACIÓN
+        // ==========================================
 
         if (latitud == null || longitud == null) {
 
@@ -186,6 +231,10 @@ class CreateReportActivity : AppCompatActivity() {
             return
         }
 
+        // ==========================================
+        // VALIDAR AUTENTICACIÓN
+        // ==========================================
+
         if (usuario == null) {
 
             Toast.makeText(
@@ -197,50 +246,148 @@ class CreateReportActivity : AppCompatActivity() {
             return
         }
 
-        val reporte = hashMapOf(
-            "categoria" to categoria,
-            "descripcion" to descripcion,
-            "latitud" to latitud,
-            "longitud" to longitud,
-            "usuario" to usuario.email,
-            "fecha" to Date()
-        )
+        // ==========================================
+        // OBTENER TOKEN DE FIREBASE AUTHENTICATION
+        // ==========================================
 
-        db.collection("reports")
-            .add(reporte)
-            .addOnSuccessListener {
+        usuario.getIdToken(false)
+            .addOnSuccessListener { result ->
 
-                Toast.makeText(
-                    this,
-                    "Reporte enviado correctamente",
-                    Toast.LENGTH_LONG
-                ).show()
+                val idToken = result.token
 
-                etDescripcion.text.clear()
+                if (idToken.isNullOrEmpty()) {
 
-                spCategoria.setSelection(0)
+                    Toast.makeText(
+                        this,
+                        "No se pudo obtener el token de autenticación",
+                        Toast.LENGTH_LONG
+                    ).show()
 
-                latitud = null
-                longitud = null
+                    return@addOnSuccessListener
+                }
 
-                tvUbicacion.text =
-                    "Ubicación: pendiente"
+                // ==========================================
+                // CREAR JSON
+                // ==========================================
+
+                val json = JSONObject().apply {
+                    put("categoria", categoria)
+                    put("descripcion", descripcion)
+                    put("latitud", latitud)
+                    put("longitud", longitud)
+                }
+
+                val mediaType =
+                    "application/json".toMediaType()
+
+                val requestBody = json
+                    .toString()
+                    .toRequestBody(mediaType)
+
+                // ==========================================
+                // CREAR PETICIÓN POST
+                // ==========================================
+
+                val request = Request.Builder()
+                    .url(apiUrl)
+                    .post(requestBody)
+                    .addHeader(
+                        "Content-Type",
+                        "application/json"
+                    )
+                    .addHeader(
+                        "Authorization",
+                        "Bearer $idToken"
+                    )
+                    .build()
+
+                // ==========================================
+                // ENVIAR AL SERVIDOR
+                // ==========================================
+
+                Thread {
+
+                    try {
+
+                        val response = httpClient
+                            .newCall(request)
+                            .execute()
+
+                        val responseBody =
+                            response.body?.string() ?: ""
+
+                        val statusCode = response.code
+
+                        runOnUiThread {
+
+                            if (response.isSuccessful) {
+
+                                Toast.makeText(
+                                    this,
+                                    "REPORTE ENVIADO\nHTTP $statusCode",
+                                    Toast.LENGTH_LONG
+                                ).show()
+
+                                // Limpiar formulario
+                                etDescripcion.text.clear()
+                                spCategoria.setSelection(0)
+
+                                latitud = null
+                                longitud = null
+
+                                tvUbicacion.text =
+                                    "Ubicación: pendiente"
+
+                            } else {
+
+                                Toast.makeText(
+                                    this,
+                                    "ERROR HTTP $statusCode\n$responseBody",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+
+                        response.close()
+
+                    } catch (error: Exception) {
+
+                        error.printStackTrace()
+
+                        runOnUiThread {
+
+                            Toast.makeText(
+                                this,
+                                "ERROR DE CONEXIÓN\n" +
+                                        "${error.javaClass.simpleName}\n" +
+                                        "${error.message}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+
+                }.start()
             }
             .addOnFailureListener { error ->
 
                 Toast.makeText(
                     this,
-                    "No se pudo enviar el reporte: ${error.message}",
+                    "ERROR DE AUTENTICACIÓN\n${error.message}",
                     Toast.LENGTH_LONG
                 ).show()
             }
     }
+
+    // ==========================================
+    // RESULTADO DEL PERMISO DE UBICACIÓN
+    // ==========================================
 
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
+
         super.onRequestPermissionsResult(
             requestCode,
             permissions,
@@ -267,3 +414,5 @@ class CreateReportActivity : AppCompatActivity() {
         }
     }
 }
+
+
