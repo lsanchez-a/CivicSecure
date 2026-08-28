@@ -13,3 +13,20 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Node
+functions/node_modules/
+node_modules/
+
+# Firebase
+.firebase/
+*-debug.log
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Herramientas locales
+.agents/
+.claude/
+agent/
+skills-lock.json
